@@ -18,7 +18,7 @@ The primary paper track is intentionally focused on **LV endocardium segmentatio
 - ablations and five-seed experiments;
 - reproducibility manifests and paper templates.
 
-> Important: this kit is designed to make a publishable study *possible*. It cannot guarantee acceptance or guarantee that a novelty claim is unique. The novelty gate in `paper/CLAIMS_AND_EVIDENCE.md` must be completed immediately before submission because the literature changes.
+> Important: this kit is designed to make a publishable study. It cannot guarantee acceptance or guarantee that a novelty claim is unique. The novelty gate in `paper/CLAIMS_AND_EVIDENCE.md` must be completed immediately before submission because the literature changes.
 
 ## First run
 
