@@ -8,7 +8,9 @@ import torch
 
 from echo_research.config import load_config
 from echo_research.engine.checkpoint import load_checkpoint
-from echo_research.factory import build_model, build_test_loader
+from echo_research.factory import build_model, build_test_loader, split_ids_from_config
+from echo_research.inference import binary_inference_options, binary_masks_from_logits
+from echo_research.run_manifest import verify_run_split
 from echo_research.metrics.segmentation import segmentation_metrics
 from echo_research.robustness.corruptions import apply_corruption
 
@@ -22,13 +24,18 @@ def main():
     ap.add_argument("--checkpoint",required=True)
     ap.add_argument("--data-root",default=None)
     ap.add_argument("--output",default="robustness_metrics.csv")
+    ap.add_argument("--inference-policy",default=None)
     args=ap.parse_args()
     cfg=load_config(args.config)
     if args.data_root: cfg["data"]["root"]=args.data_root
+    if cfg.get("evaluation",{}).get("require_calibration_policy",False) and args.inference_policy is None:
+        raise SystemExit("This experiment requires --inference-policy from validation-only tune_threshold.py.")
     if cfg["data"]["task"]!="binary":
         raise SystemExit("Current robustness script targets the primary binary LVendo paper track. Extend deliberately for multiclass.")
     device=torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model=build_model(cfg).to(device)
+    _,_,test_ids=split_ids_from_config(cfg); verify_run_split(args.checkpoint,"test",test_ids,required=True)
+    threshold,keep_largest,fill_holes=binary_inference_options(cfg,args.inference_policy,args.checkpoint)
     load_checkpoint(args.checkpoint,model,map_location=device)
     model.eval(); loader=build_test_loader(cfg)
     rng=np.random.default_rng(2026); rows=[]
@@ -40,7 +47,7 @@ def main():
                 arr=batch["image"].numpy()[:,0]
                 corr=np.stack([im if kind=="clean" else apply_corruption(im,kind,sev,rng) for im in arr])
                 x=torch.from_numpy(corr[:,None]).float().to(device)
-                pred=(torch.sigmoid(model.generator(x))>0.5).cpu().numpy()[:,0]
+                pred=binary_masks_from_logits(model.generator(x),threshold,keep_largest,fill_holes)
                 for i,(p,t) in enumerate(zip(pred,gt)):
                     spacing=tuple(float(v) for v in batch["spacing"][i].numpy())
                     m=segmentation_metrics(p,t,spacing)

@@ -2,16 +2,18 @@ from __future__ import annotations
 
 from torch import nn
 
+from .normalization import make_norm, uses_learned_norm
+
 
 class PatchDiscriminator(nn.Module):
-    def __init__(self, image_channels: int = 1, mask_channels: int = 1, base: int = 64):
+    def __init__(self, image_channels: int = 1, mask_channels: int = 1, base: int = 64, norm_type: str = "batch"):
         super().__init__()
         in_ch = image_channels + mask_channels
 
         def block(ic, oc, stride=2, norm=True):
-            layers = [nn.Conv2d(ic, oc, 4, stride, 1, bias=not norm)]
+            layers = [nn.Conv2d(ic, oc, 4, stride, 1, bias=not (norm and uses_learned_norm(norm_type)))]
             if norm:
-                layers.append(nn.BatchNorm2d(oc))
+                layers.append(make_norm(norm_type, oc))
             layers.append(nn.LeakyReLU(0.2, inplace=True))
             return layers
 

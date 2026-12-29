@@ -1,3 +1,5 @@
+# Historical reproduction baseline. It is intentionally NOT the high-Dice training profile.
+# Use configs/high_dice_region_only.yaml first, then configs/high_dice_binary.yaml.
 experiment:
   name: b0_pix2pix_binary_lv
   seed: 2026

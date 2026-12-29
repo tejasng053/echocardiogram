@@ -8,14 +8,37 @@ from .unet import UNetGenerator
 
 
 class Pix2PixResearchModel(nn.Module):
-    def __init__(self, task: str = "binary", num_classes: int = 4, base_channels: int = 64):
+    def __init__(
+        self,
+        task: str = "binary",
+        num_classes: int = 4,
+        base_channels: int = 64,
+        norm_type: str = "batch",
+        weight_init: str = "default",
+    ):
         super().__init__()
         self.task = task
         self.num_classes = num_classes
         out_channels = 1 if task == "binary" else num_classes
         mask_channels = out_channels
-        self.generator = UNetGenerator(1, out_channels, base_channels)
-        self.discriminator = PatchDiscriminator(1, mask_channels, base_channels)
+        self.generator = UNetGenerator(1, out_channels, base_channels, norm_type=norm_type)
+        self.discriminator = PatchDiscriminator(1, mask_channels, base_channels, norm_type=norm_type)
+        if weight_init != "default":
+            self.apply(lambda module: self._initialize_weights(module, weight_init))
+
+    @staticmethod
+    def _initialize_weights(module: nn.Module, weight_init: str) -> None:
+        if weight_init != "normal":
+            raise ValueError(f"Unknown weight initialization {weight_init!r}; choose default or normal")
+        if isinstance(module, (nn.Conv2d, nn.ConvTranspose2d)):
+            nn.init.normal_(module.weight, 0.0, 0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, (nn.BatchNorm2d, nn.InstanceNorm2d, nn.GroupNorm)):
+            if module.weight is not None:
+                nn.init.normal_(module.weight, 1.0, 0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
 
     def probabilities(self, logits: torch.Tensor) -> torch.Tensor:
         return torch.sigmoid(logits) if self.task == "binary" else torch.softmax(logits, dim=1)

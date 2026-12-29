@@ -30,18 +30,27 @@ def multiclass_dice_loss(logits: torch.Tensor, target: torch.Tensor, num_classes
 class SegmentationLoss(nn.Module):
     """Region loss: BCE/CE + soft Dice."""
 
-    def __init__(self, task: str = "binary", num_classes: int = 4, ce_weight: float = 1.0, dice_weight: float = 1.0):
+    def __init__(
+        self,
+        task: str = "binary",
+        num_classes: int = 4,
+        ce_weight: float = 1.0,
+        dice_weight: float = 1.0,
+        bce_pos_weight: float = 1.0,
+    ):
         super().__init__()
         self.task = task
         self.num_classes = num_classes
         self.ce_weight = ce_weight
         self.dice_weight = dice_weight
+        self.bce_pos_weight = float(bce_pos_weight)
 
     def forward(self, logits: torch.Tensor, target: torch.Tensor):
         if self.task == "binary":
             if target.ndim == 3:
                 target = target.unsqueeze(1)
-            ce = F.binary_cross_entropy_with_logits(logits, target.float())
+            pos_weight = logits.new_tensor([self.bce_pos_weight])
+            ce = F.binary_cross_entropy_with_logits(logits, target.float(), pos_weight=pos_weight)
             dice = binary_dice_loss(logits, target.float())
         else:
             ce = F.cross_entropy(logits, target.long())
