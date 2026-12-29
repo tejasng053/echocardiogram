@@ -58,7 +58,16 @@ def build_loaders(cfg):
 
 def build_test_loader(cfg):
     _, _, te = split_ids_from_config(cfg)
-    ds = _dataset(cfg, te, "test", paired=False)
+    return _build_frame_eval_loader(cfg, te, "test")
+
+
+def build_validation_loader(cfg):
+    _, va, _ = split_ids_from_config(cfg)
+    return _build_frame_eval_loader(cfg, va, "val")
+
+
+def _build_frame_eval_loader(cfg, ids, split):
+    ds = _dataset(cfg, ids, split, paired=False)
     tcfg = cfg["training"]
     workers = int(tcfg.get("num_workers", 4))
     return DataLoader(ds, batch_size=int(tcfg.get("eval_batch_size", tcfg.get("batch_size", 2))), shuffle=False,
@@ -70,4 +79,6 @@ def build_model(cfg):
         task=cfg["data"].get("task", "binary"),
         num_classes=int(cfg["model"].get("num_classes", 4)),
         base_channels=int(cfg["model"].get("base_channels", 64)),
+        norm_type=cfg["model"].get("normalization", "batch"),
+        weight_init=cfg["model"].get("weight_init", "default"),
     )

@@ -1,5 +1,23 @@
 # Validation Report
 
+## High-Dice recovery addendum — 24 August 2026
+
+- All 60 Python source/test files after the high-Dice recovery changes: bytecode compile
+  and independent AST parse **PASS**.
+- Three independent static reviews covered training dynamics, data/metric leakage, and
+  PyTorch compatibility; their blocking findings were corrected.
+- New regression coverage was added for inference-policy hashes, 8-connected
+  postprocessing, probability/range validation, augmentation synchronization,
+  high-Dice configuration controls, and full checkpoint optimizer/scheduler/RNG restore.
+- Runtime pytest and numerical training were **not rerun in this Windows workspace**
+  because its bundled Python does not include PyTorch, SciPy, PyYAML, or pytest. Run
+  `python scripts/smoke_test.py && pytest` in the installed Linux/A4000 environment
+  before the long CAMUS experiment.
+
+The checks below are the original 11 August build validation. They remain useful
+historical evidence, but do not substitute for executing the expanded suite after the
+24 August changes.
+
 **Validation date:** 11 August 2026
 
 ## Checks performed in the build environment

@@ -3,13 +3,15 @@ from __future__ import annotations
 import torch
 from torch import nn
 
+from .normalization import make_norm, uses_learned_norm
+
 
 class DownBlock(nn.Module):
-    def __init__(self, in_ch: int, out_ch: int, norm: bool = True):
+    def __init__(self, in_ch: int, out_ch: int, norm: bool = True, norm_type: str = "batch"):
         super().__init__()
-        layers = [nn.Conv2d(in_ch, out_ch, 4, 2, 1, bias=not norm)]
+        layers = [nn.Conv2d(in_ch, out_ch, 4, 2, 1, bias=not (norm and uses_learned_norm(norm_type)))]
         if norm:
-            layers.append(nn.BatchNorm2d(out_ch))
+            layers.append(make_norm(norm_type, out_ch))
         layers.append(nn.LeakyReLU(0.2, inplace=True))
         self.net = nn.Sequential(*layers)
 
@@ -18,11 +20,11 @@ class DownBlock(nn.Module):
 
 
 class UpBlock(nn.Module):
-    def __init__(self, in_ch: int, out_ch: int, dropout: float = 0.0):
+    def __init__(self, in_ch: int, out_ch: int, dropout: float = 0.0, norm_type: str = "batch"):
         super().__init__()
         layers = [
-            nn.ConvTranspose2d(in_ch, out_ch, 4, 2, 1, bias=False),
-            nn.BatchNorm2d(out_ch),
+            nn.ConvTranspose2d(in_ch, out_ch, 4, 2, 1, bias=not uses_learned_norm(norm_type)),
+            make_norm(norm_type, out_ch),
             nn.ReLU(inplace=True),
         ]
         if dropout:
@@ -36,25 +38,25 @@ class UpBlock(nn.Module):
 class UNetGenerator(nn.Module):
     """Pix2Pix-style 8-level U-Net for 256x256 inputs."""
 
-    def __init__(self, in_channels: int = 1, out_channels: int = 1, base: int = 64):
+    def __init__(self, in_channels: int = 1, out_channels: int = 1, base: int = 64, norm_type: str = "batch"):
         super().__init__()
         b = base
-        self.d1 = DownBlock(in_channels, b, norm=False)
-        self.d2 = DownBlock(b, b * 2)
-        self.d3 = DownBlock(b * 2, b * 4)
-        self.d4 = DownBlock(b * 4, b * 8)
-        self.d5 = DownBlock(b * 8, b * 8)
-        self.d6 = DownBlock(b * 8, b * 8)
-        self.d7 = DownBlock(b * 8, b * 8)
-        self.d8 = DownBlock(b * 8, b * 8, norm=False)
+        self.d1 = DownBlock(in_channels, b, norm=False, norm_type=norm_type)
+        self.d2 = DownBlock(b, b * 2, norm_type=norm_type)
+        self.d3 = DownBlock(b * 2, b * 4, norm_type=norm_type)
+        self.d4 = DownBlock(b * 4, b * 8, norm_type=norm_type)
+        self.d5 = DownBlock(b * 8, b * 8, norm_type=norm_type)
+        self.d6 = DownBlock(b * 8, b * 8, norm_type=norm_type)
+        self.d7 = DownBlock(b * 8, b * 8, norm_type=norm_type)
+        self.d8 = DownBlock(b * 8, b * 8, norm=False, norm_type=norm_type)
 
-        self.u1 = UpBlock(b * 8, b * 8, 0.5)
-        self.u2 = UpBlock(b * 16, b * 8, 0.5)
-        self.u3 = UpBlock(b * 16, b * 8, 0.5)
-        self.u4 = UpBlock(b * 16, b * 8)
-        self.u5 = UpBlock(b * 16, b * 4)
-        self.u6 = UpBlock(b * 8, b * 2)
-        self.u7 = UpBlock(b * 4, b)
+        self.u1 = UpBlock(b * 8, b * 8, 0.5, norm_type)
+        self.u2 = UpBlock(b * 16, b * 8, 0.5, norm_type)
+        self.u3 = UpBlock(b * 16, b * 8, 0.5, norm_type)
+        self.u4 = UpBlock(b * 16, b * 8, norm_type=norm_type)
+        self.u5 = UpBlock(b * 16, b * 4, norm_type=norm_type)
+        self.u6 = UpBlock(b * 8, b * 2, norm_type=norm_type)
+        self.u7 = UpBlock(b * 4, b, norm_type=norm_type)
         self.final = nn.ConvTranspose2d(b * 2, out_channels, 4, 2, 1)
 
     def forward(self, x):

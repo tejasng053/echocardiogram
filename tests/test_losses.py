@@ -12,6 +12,14 @@ def test_binary_losses_finite():
     assert led.grad is not None
 
 
+def test_binary_positive_weight_is_supported():
+    logits=torch.zeros(1,1,16,16,requires_grad=True)
+    target=torch.zeros_like(logits); target[:,:,4:12,4:12]=1
+    loss,_=SegmentationLoss("binary",bce_pos_weight=1.25)(logits,target)
+    assert torch.isfinite(loss)
+    loss.backward()
+
+
 def test_multiclass_losses_finite():
     led=torch.randn(2,4,32,32,requires_grad=True); les=torch.randn(2,4,32,32,requires_grad=True)
     yed=torch.randint(0,4,(2,32,32)); yes=torch.randint(0,4,(2,32,32))

@@ -17,6 +17,8 @@ from echo_research.data.camus import CAMUSSampleKey, _paths, load_nifti, resolve
 from echo_research.data.transforms import EchoTransform
 from echo_research.engine.checkpoint import load_checkpoint
 from echo_research.factory import build_model, split_ids_from_config
+from echo_research.inference import binary_inference_options, binary_masks_from_probabilities
+from echo_research.run_manifest import verify_run_split
 from echo_research.metrics.clinical import estimate_biplane_volume_ml,ejection_fraction
 
 @torch.no_grad()
@@ -24,11 +26,15 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--config",required=True); ap.add_argument("--checkpoint",required=True)
     ap.add_argument("--data-root",default=None); ap.add_argument("--output",default="clinical_biplane_experimental.csv")
+    ap.add_argument("--inference-policy",default=None)
     args=ap.parse_args(); cfg=load_config(args.config)
     if args.data_root: cfg["data"]["root"]=args.data_root
+    if cfg.get("evaluation",{}).get("require_calibration_policy",False) and args.inference_policy is None:
+        raise SystemExit("This experiment requires --inference-policy from validation-only tune_threshold.py.")
     if cfg["data"]["task"]!="binary" or cfg["data"].get("structure")!="LVendo": raise SystemExit("Use binary LVendo configuration.")
-    _,_,test_ids=split_ids_from_config(cfg); d=cfg["data"]; data_dir=resolve_data_dir(d["root"],d.get("nifti_dir","database_nifti"))
+    _,_,test_ids=split_ids_from_config(cfg); verify_run_split(args.checkpoint,"test",test_ids,required=True); d=cfg["data"]; data_dir=resolve_data_dir(d["root"],d.get("nifti_dir","database_nifti"))
     tfm=EchoTransform(tuple(d.get("image_size",[256,256])),augment=False)
+    threshold,keep_largest,fill_holes=binary_inference_options(cfg,args.inference_policy,args.checkpoint)
     device=torch.device("cuda" if torch.cuda.is_available() else "cpu"); model=build_model(cfg).to(device); load_checkpoint(args.checkpoint,model,map_location=device); model.eval()
     rows=[]
     for pid in test_ids:
@@ -39,9 +45,10 @@ def main():
                 ip,gp=_paths(data_dir,CAMUSSampleKey(pid,view,phase))
                 if not (ip.exists() and gp.exists()): ok=False; break
                 img,sp=load_nifti(ip); gt,_=load_nifti(gp); gt=(gt==1).astype(np.float32)
-                x,_=tfm(img,gt,task="binary"); logits=model.generator(x[None].to(device)); pred=(torch.sigmoid(logits)[0,0].cpu().numpy()>0.5)
-                # For clinical geometry, resize prediction back to original image grid before using original spacing.
-                pred_back=torch.nn.functional.interpolate(torch.from_numpy(pred.astype(np.float32))[None,None],size=gt.shape,mode="nearest")[0,0].numpy()>0.5
+                x,_=tfm(img,gt,task="binary"); logits=model.generator(x[None].to(device)); probability=torch.sigmoid(logits)
+                # Restore probabilities to the source grid before thresholding/postprocessing.
+                probability_back=torch.nn.functional.interpolate(probability,size=gt.shape,mode="bilinear",align_corners=False)[0,0].cpu().numpy()
+                pred_back=binary_masks_from_probabilities(probability_back,threshold,keep_largest,fill_holes)[0]
                 masks_pred[(view,phase)]=pred_back; masks_gt[(view,phase)]=gt>0.5; spacings[(view,phase)]=sp
             if not ok: break
         if not ok: continue

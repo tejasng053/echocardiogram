@@ -7,7 +7,7 @@ venv/
 .ipynb_checkpoints/
 runs/
 outputs/
-data/
+/data/
 *.pt
 *.pth
 *.h5
